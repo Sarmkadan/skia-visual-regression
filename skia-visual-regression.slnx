@@ -1,0 +1,8 @@
+<Solution>
+  <Folder Name="/src/">
+    <Project Path="src/SkiaVisualRegression/SkiaVisualRegression.csproj" />
+  </Folder>
+  <Folder Name="/tests/">
+    <Project Path="tests/SkiaVisualRegression.Tests/SkiaVisualRegression.Tests.csproj" />
+  </Folder>
+</Solution>
