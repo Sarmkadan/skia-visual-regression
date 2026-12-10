@@ -140,7 +140,18 @@ public sealed class GoldenStore
     {
         ArgumentNullException.ThrowIfNull(png);
         System.IO.Directory.CreateDirectory(Directory);
-        File.WriteAllBytes(path, png);
+        var temp = $"{path}.{Guid.NewGuid():N}.tmp";
+        try
+        {
+            File.WriteAllBytes(temp, png);
+            File.Move(temp, path, overwrite: true);
+        }
+        catch
+        {
+            DeleteIfExists(temp);
+            throw;
+        }
+
         return path;
     }
 

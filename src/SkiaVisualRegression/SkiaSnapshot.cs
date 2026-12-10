@@ -52,8 +52,19 @@ public static class SkiaSnapshot
                 null);
         }
 
-        using var expected = PixelBuffer.TryDecode(verifiedPng)
-            ?? throw new InvalidOperationException($"Verified snapshot '{store.VerifiedPath(name)}' is not a valid image.");
+        using var expected = PixelBuffer.TryDecode(verifiedPng);
+        if (expected is null)
+        {
+            var corruptPath = store.WriteReceived(name, receivedPng);
+            throw new SnapshotMismatchException(
+                $"Verified snapshot '{store.VerifiedPath(name)}' is corrupt or truncated and cannot be decoded. " +
+                $"Review {corruptPath} and rename it to {store.VerifiedPath(name)} to replace it.",
+                name,
+                null,
+                corruptPath,
+                null);
+        }
+
         using var actual = PixelBuffer.TryDecode(receivedPng)
             ?? throw new InvalidOperationException("Received image could not be round-tripped through PNG.");
         var comparer = new ImageComparer(settings.Options ?? ComparisonOptions.Tolerant());

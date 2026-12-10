@@ -136,4 +136,35 @@ public sealed class SnapshotTests : IDisposable
         var path = Path.GetFullPath(store.VerifiedPath("../../escape"));
         Assert.StartsWith(store.Directory, path);
     }
+
+    [Fact]
+    public void Verify_TruncatedVerifiedPng_ThrowsSnapshotMismatch()
+    {
+        using var bmp = Fixtures.Chart(6);
+        var png = DiffImageWriter.EncodePng(bmp);
+        var store = new GoldenStore(_dir);
+        // Cut inside the IHDR chunk: the header is unreadable, so the decoder yields no bitmap.
+        store.WriteVerified("truncated", png[..20]);
+
+        var ex = Assert.Throws<SnapshotMismatchException>(() => SkiaSnapshot.Verify(bmp, "truncated", Settings()));
+        Assert.Equal("truncated", ex.SnapshotName);
+        Assert.Contains("corrupt or truncated", ex.Message);
+        Assert.True(File.Exists(ex.ReceivedPath));
+    }
+
+    [Fact]
+    public void WriteReceived_ConcurrentSameName_LeavesDecodableFile()
+    {
+        var store = new GoldenStore(_dir);
+
+        Parallel.For(0, 32, i =>
+        {
+            using var bmp = Fixtures.Chart(i);
+            store.WriteReceived("shared", DiffImageWriter.EncodePng(bmp));
+        });
+
+        using var decoded = PixelBuffer.TryDecode(File.ReadAllBytes(store.ReceivedPath("shared")));
+        Assert.NotNull(decoded);
+        Assert.Empty(Directory.GetFiles(_dir, "*.tmp"));
+    }
 }
