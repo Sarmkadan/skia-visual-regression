@@ -26,10 +26,16 @@ internal sealed class PixelBuffer
 
     public byte[] Data { get; }
 
+    /// <summary>
+    /// Copies <paramref name="bitmap"/> into an sRGB, unpremultiplied RGBA8888 buffer. Any colour type and
+    /// colour space is converted; bitmaps without readable pixel memory are drawn into a new bitmap first.
+    /// </summary>
+    /// <exception cref="InvalidOperationException">The bitmap has pixels that cannot be read or drawn.</exception>
     public static PixelBuffer FromBitmap(SKBitmap bitmap)
     {
         ArgumentNullException.ThrowIfNull(bitmap);
-        var info = new SKImageInfo(bitmap.Width, bitmap.Height, SKColorType.Rgba8888, SKAlphaType.Unpremul);
+        using var srgb = SKColorSpace.CreateSrgb();
+        var info = new SKImageInfo(bitmap.Width, bitmap.Height, SKColorType.Rgba8888, SKAlphaType.Unpremul, srgb);
         var data = new byte[info.Width * info.Height * 4];
         if (data.Length == 0)
         {
@@ -39,10 +45,19 @@ internal sealed class PixelBuffer
         var handle = GCHandle.Alloc(data, GCHandleType.Pinned);
         try
         {
-            using var pixmap = bitmap.PeekPixels();
-            if (pixmap is null || !pixmap.ReadPixels(info, handle.AddrOfPinnedObject(), info.RowBytes, 0, 0))
+            IntPtr destination = handle.AddrOfPinnedObject();
+            if (!TryReadPixels(bitmap, info, destination))
             {
-                throw new InvalidOperationException("Unable to read pixels from bitmap.");
+                if (bitmap.DrawsNothing)
+                {
+                    throw new InvalidOperationException("Unable to read pixels from bitmap.");
+                }
+
+                using var drawn = DrawInto(bitmap, info);
+                if (!TryReadPixels(drawn, info, destination))
+                {
+                    throw new InvalidOperationException("Unable to read pixels from bitmap.");
+                }
             }
         }
         finally
@@ -51,6 +66,22 @@ internal sealed class PixelBuffer
         }
 
         return new PixelBuffer(info.Width, info.Height, data);
+    }
+
+    private static bool TryReadPixels(SKBitmap bitmap, SKImageInfo info, IntPtr destination)
+    {
+        using var pixmap = bitmap.PeekPixels();
+        return pixmap is not null && pixmap.ReadPixels(info, destination, info.RowBytes, 0, 0);
+    }
+
+    private static SKBitmap DrawInto(SKBitmap source, SKImageInfo info)
+    {
+        var target = new SKBitmap(info);
+        using var canvas = new SKCanvas(target);
+        canvas.Clear(SKColors.Transparent);
+        canvas.DrawBitmap(source, 0, 0);
+        canvas.Flush();
+        return target;
     }
 
     /// <summary>

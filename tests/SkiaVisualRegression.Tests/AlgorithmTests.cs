@@ -67,4 +67,101 @@ public class AlgorithmTests
         using var back = buf.ToBitmap();
         Assert.Equal(buf.Data, PixelBuffer.FromBitmap(back).Data);
     }
+
+    [Fact]
+    public void FromBitmap_Gray8_MatchesRgba8888_Strict()
+    {
+        using var reference = Paint(new SKImageInfo(16, 12, SKColorType.Rgba8888, SKAlphaType.Unpremul), GrayScene);
+        using var gray = Paint(new SKImageInfo(16, 12, SKColorType.Gray8, SKAlphaType.Opaque), GrayScene);
+        Assert.True(new ImageComparer(ComparisonOptions.Strict()).Compare(reference, gray).Passed);
+    }
+
+    [Fact]
+    public void FromBitmap_Alpha8_MatchesBlackOnTransparentRgba_Strict()
+    {
+        using var reference = Paint(new SKImageInfo(16, 12, SKColorType.Rgba8888, SKAlphaType.Unpremul), AlphaScene);
+        using var alpha = Paint(new SKImageInfo(16, 12, SKColorType.Alpha8, SKAlphaType.Premul), AlphaScene);
+        Assert.True(new ImageComparer(ComparisonOptions.Strict()).Compare(reference, alpha).Passed);
+    }
+
+    [Fact]
+    public void FromBitmap_Rgb565_MatchesRgba8888_WithinLossyTolerance()
+    {
+        using var reference = Paint(new SKImageInfo(16, 12, SKColorType.Rgba8888, SKAlphaType.Unpremul), OpaqueScene);
+        using var rgb565 = Paint(new SKImageInfo(16, 12, SKColorType.Rgb565, SKAlphaType.Opaque), OpaqueScene);
+        var comparer = new ImageComparer(new ComparisonOptions { Threshold = 0.05, DetectAntiAliasing = false });
+        Assert.True(comparer.Compare(reference, rgb565).Passed);
+    }
+
+    [Fact]
+    public void FromBitmap_RgbaF16_MatchesRgba8888_Strict()
+    {
+        using var reference = Paint(new SKImageInfo(16, 12, SKColorType.Rgba8888, SKAlphaType.Unpremul), OpaqueScene);
+        using var f16 = Paint(new SKImageInfo(16, 12, SKColorType.RgbaF16, SKAlphaType.Unpremul), OpaqueScene);
+        Assert.True(new ImageComparer(ComparisonOptions.Strict()).Compare(reference, f16).Passed);
+    }
+
+    [Fact]
+    public void FromBitmap_PremulAndUnpremul_MatchWithinRoundingTolerance()
+    {
+        using var unpremul = Paint(new SKImageInfo(16, 12, SKColorType.Rgba8888, SKAlphaType.Unpremul), TranslucentScene);
+        using var premul = Paint(new SKImageInfo(16, 12, SKColorType.Rgba8888, SKAlphaType.Premul), TranslucentScene);
+        var comparer = new ImageComparer(new ComparisonOptions { Threshold = 0.02, DetectAntiAliasing = false });
+        Assert.True(comparer.Compare(unpremul, premul).Passed);
+    }
+
+    [Fact]
+    public void FromBitmap_LinearSrgbColourSpace_MatchesSrgbOfSameColours()
+    {
+        using var srgb = Paint(new SKImageInfo(16, 12, SKColorType.Rgba8888, SKAlphaType.Unpremul), OpaqueScene);
+        using var linear = new SKBitmap(new SKImageInfo(16, 12, SKColorType.RgbaF16, SKAlphaType.Premul, SKColorSpace.CreateSrgbLinear()));
+        using (var canvas = new SKCanvas(linear))
+        {
+            canvas.Clear(SKColors.Transparent);
+            canvas.DrawBitmap(srgb, 0, 0);
+        }
+
+        var comparer = new ImageComparer(new ComparisonOptions { Threshold = 0.02, DetectAntiAliasing = false });
+        Assert.True(comparer.Compare(srgb, linear).Passed);
+    }
+
+    [Fact]
+    public void FromBitmap_ZeroSizeBitmap_ReturnsEmptyBuffer()
+    {
+        using var empty = new SKBitmap(new SKImageInfo(0, 0, SKColorType.Rgba8888, SKAlphaType.Unpremul));
+        var buf = PixelBuffer.FromBitmap(empty);
+        Assert.Equal(0, buf.Width);
+        Assert.Equal(0, buf.Height);
+        Assert.Empty(buf.Data);
+        using var other = new SKBitmap(new SKImageInfo(0, 0, SKColorType.Gray8, SKAlphaType.Opaque));
+        Assert.True(new ImageComparer(ComparisonOptions.Strict()).Compare(empty, other).Passed);
+    }
+
+    private static SKBitmap Paint(SKImageInfo info, Func<int, int, SKColor> pixel)
+    {
+        var bitmap = new SKBitmap(info);
+        for (var y = 0; y < info.Height; y++)
+        {
+            for (var x = 0; x < info.Width; x++)
+            {
+                bitmap.SetPixel(x, y, pixel(x, y));
+            }
+        }
+
+        return bitmap;
+    }
+
+    private static SKColor GrayScene(int x, int y)
+    {
+        var v = (byte)(x * 37 + y * 11);
+        return new SKColor(v, v, v);
+    }
+
+    private static SKColor OpaqueScene(int x, int y) =>
+        new((byte)(x * 37), (byte)(y * 53), (byte)((x + y) * 19));
+
+    private static SKColor AlphaScene(int x, int y) => new(0, 0, 0, (byte)(x * 37 + y * 11));
+
+    private static SKColor TranslucentScene(int x, int y) =>
+        new((byte)(x * 37), (byte)(y * 53), (byte)((x + y) * 19), (byte)(64 + (x * y % 4) * 63));
 }
