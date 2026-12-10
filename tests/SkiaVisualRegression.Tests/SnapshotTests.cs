@@ -1,0 +1,139 @@
+using SkiaSharp;
+
+namespace SkiaVisualRegression.Tests;
+
+public sealed class SnapshotTests : IDisposable
+{
+    private readonly string _dir = Path.Combine(Path.GetTempPath(), "svr-tests-" + Guid.NewGuid().ToString("N"));
+
+    public void Dispose()
+    {
+        if (Directory.Exists(_dir))
+        {
+            Directory.Delete(_dir, true);
+        }
+    }
+
+    private SnapshotSettings Settings(bool approve = false) => new() { Directory = _dir, AutoApprove = approve };
+
+    [Fact]
+    public void FirstRun_WritesReceived_AndThrows()
+    {
+        using var bmp = Fixtures.Chart(1);
+        var ex = Assert.Throws<SnapshotMismatchException>(() => SkiaSnapshot.Verify(bmp, "first", Settings()));
+        Assert.Null(ex.Result);
+        Assert.True(File.Exists(ex.ReceivedPath));
+        Assert.EndsWith("first.received.png", ex.ReceivedPath);
+    }
+
+    [Fact]
+    public void ApproveWorkflow_ReceivedBecomesVerified_ThenPasses()
+    {
+        using var bmp = Fixtures.Chart(2);
+        Assert.Throws<SnapshotMismatchException>(() => SkiaSnapshot.Verify(bmp, "chart", Settings()));
+        var store = new GoldenStore(_dir);
+        Assert.Equal(["chart"], store.PendingNames());
+        Assert.True(store.Approve("chart"));
+        var result = SkiaSnapshot.Verify(bmp, "chart", Settings());
+        Assert.NotNull(result);
+        Assert.True(result.Passed);
+        Assert.False(File.Exists(store.ReceivedPath("chart")));
+    }
+
+    [Fact]
+    public void Mismatch_WritesReceivedDiffAndReport()
+    {
+        using var good = Fixtures.Chart(3);
+        using var bad = Fixtures.Chart(3, 12);
+        SkiaSnapshot.Verify(good, "bars", Settings(approve: true));
+        var ex = Assert.Throws<SnapshotMismatchException>(() => SkiaSnapshot.Verify(bad, "bars", Settings()));
+        var store = new GoldenStore(_dir);
+        Assert.NotNull(ex.Result);
+        Assert.False(ex.Result.Passed);
+        Assert.True(File.Exists(store.ReceivedPath("bars")));
+        Assert.True(File.Exists(store.DiffPath("bars")));
+        Assert.Equal(store.ReportPath("bars"), ex.ReportPath);
+        Assert.Contains("<html", File.ReadAllText(ex.ReportPath!));
+    }
+
+    [Fact]
+    public void Pass_AfterMismatch_CleansStaleArtifacts()
+    {
+        using var good = Fixtures.Chart(4);
+        using var bad = Fixtures.Chart(4, 12);
+        SkiaSnapshot.Verify(good, "clean", Settings(approve: true));
+        Assert.Throws<SnapshotMismatchException>(() => SkiaSnapshot.Verify(bad, "clean", Settings()));
+        SkiaSnapshot.Verify(good, "clean", Settings());
+        var store = new GoldenStore(_dir);
+        Assert.False(File.Exists(store.ReceivedPath("clean")));
+        Assert.False(File.Exists(store.DiffPath("clean")));
+        Assert.False(File.Exists(store.ReportPath("clean")));
+    }
+
+    [Fact]
+    public void AutoApprove_OverwritesVerifiedOnMismatch()
+    {
+        using var v1 = Fixtures.Chart(5);
+        using var v2 = Fixtures.Chart(5, 12);
+        SkiaSnapshot.Verify(v1, "auto", Settings(approve: true));
+        var r = SkiaSnapshot.Verify(v2, "auto", Settings(approve: true));
+        Assert.False(r!.Passed);
+        Assert.True(SkiaSnapshot.Verify(v2, "auto", Settings())!.Passed);
+    }
+
+    [Fact]
+    public void Verify_Surface_UsesSnapshotPixels()
+    {
+        var info = new SKImageInfo(32, 32, SKColorType.Rgba8888, SKAlphaType.Premul);
+        using var surface = SKSurface.Create(info);
+        surface.Canvas.Clear(SKColors.Teal);
+        SkiaSnapshot.Verify(surface, "surface", Settings(approve: true));
+        using var bmp = Fixtures.Solid(32, 32, SKColors.Teal);
+        Assert.True(SkiaSnapshot.Verify(bmp, "surface", Settings())!.Passed);
+    }
+
+    [Fact]
+    public void DefaultDirectory_IsNextToCallerFile()
+    {
+        using var bmp = Fixtures.Solid(4, 4, SKColors.White);
+        var fakeCaller = Path.Combine(_dir, "MyTests.cs");
+        Assert.Throws<SnapshotMismatchException>(() => SkiaSnapshot.Verify(bmp, "x", null, fakeCaller));
+        Assert.True(File.Exists(Path.Combine(_dir, "__snapshots__", "x.received.png")));
+    }
+
+    [Fact]
+    public void Store_ApproveWithoutReceived_ReturnsFalse()
+    {
+        Assert.False(new GoldenStore(_dir).Approve("missing"));
+        Assert.Empty(new GoldenStore(_dir).PendingNames());
+    }
+
+    [Fact]
+    public void Store_ApproveAll_PromotesEverything()
+    {
+        var store = new GoldenStore(_dir);
+        store.WriteReceived("a", [1]);
+        store.WriteReceived("b", [2]);
+        Assert.Equal(["a", "b"], store.ApproveAll());
+        Assert.True(store.HasVerified("a"));
+        Assert.Equal([2], store.ReadVerified("b"));
+    }
+
+    [Theory]
+    [InlineData("Charts/Revenue", "Charts.Revenue")]
+    [InlineData("../../etc/passwd", "etc.passwd")]
+    [InlineData("a:b*c?", "a_b_c_")]
+    [InlineData("  spaced  ", "spaced")]
+    public void Sanitize_ProducesSafeStems(string input, string expected)
+    {
+        Assert.Equal(expected, GoldenStore.Sanitize(input));
+    }
+
+    [Fact]
+    public void Store_PathsStayInsideDirectory()
+    {
+        var store = new GoldenStore(_dir);
+        var path = Path.GetFullPath(store.VerifiedPath("../../escape"));
+        Assert.StartsWith(store.Directory, path);
+    }
+}

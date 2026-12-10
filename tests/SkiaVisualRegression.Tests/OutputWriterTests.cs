@@ -1,0 +1,70 @@
+using SkiaSharp;
+
+namespace SkiaVisualRegression.Tests;
+
+public class OutputWriterTests
+{
+    [Fact]
+    public void DiffImage_HighlightsDifferentPixelsInRed()
+    {
+        using var a = Fixtures.Solid(20, 20, SKColors.White);
+        using var b = Fixtures.Solid(20, 20, SKColors.White);
+        b.SetPixel(10, 10, SKColors.Black);
+        var r = new ImageComparer().Compare(a, b);
+        using var diff = DiffImageWriter.Render(a, b, r, drawBoundingBoxes: false);
+        Assert.Equal(new SKColor(255, 0, 0), diff.GetPixel(10, 10));
+        var bg = diff.GetPixel(0, 0);
+        Assert.Equal(bg.Red, bg.Green);
+        Assert.True(bg.Red > 240);
+    }
+
+    [Fact]
+    public void DiffImage_OutlinesBoundingBoxes()
+    {
+        using var a = Fixtures.Solid(20, 20, SKColors.White);
+        using var b = Fixtures.Solid(20, 20, SKColors.White);
+        b.SetPixel(10, 10, SKColors.Black);
+        var r = new ImageComparer().Compare(a, b);
+        using var diff = DiffImageWriter.Render(a, b, r);
+        Assert.Equal(new SKColor(255, 0, 255), diff.GetPixel(9, 9));
+        Assert.Equal(new SKColor(255, 0, 255), diff.GetPixel(11, 11));
+    }
+
+    [Fact]
+    public void DiffImage_SizeMismatch_CoversUnionAndMarksExtraArea()
+    {
+        using var a = Fixtures.Solid(10, 10, SKColors.White);
+        using var b = Fixtures.Solid(14, 12, SKColors.White);
+        var r = new ImageComparer().Compare(a, b);
+        using var diff = DiffImageWriter.Render(a, b, r);
+        Assert.Equal(14, diff.Width);
+        Assert.Equal(12, diff.Height);
+        Assert.Equal(new SKColor(255, 0, 0), diff.GetPixel(12, 11));
+    }
+
+    [Fact]
+    public void DiffPng_IsDecodable()
+    {
+        using var a = Fixtures.Chart(1);
+        using var b = Fixtures.Chart(1, 10);
+        var r = new ImageComparer().Compare(a, b);
+        var png = DiffImageWriter.RenderPng(a, b, r);
+        using var decoded = SKBitmap.Decode(png);
+        Assert.Equal(a.Width, decoded.Width);
+    }
+
+    [Fact]
+    public void HtmlReport_EmbedsImages_AndEncodesName()
+    {
+        using var a = Fixtures.Chart(1);
+        using var b = Fixtures.Chart(1, 10);
+        var r = new ImageComparer().Compare(a, b);
+        var png = DiffImageWriter.EncodePng(a);
+        var html = HtmlReportWriter.Build("chart<script>", png, png, png, r);
+        Assert.Contains("chart&lt;script&gt;", html);
+        Assert.DoesNotContain("chart<script>", html);
+        Assert.Equal(3, html.Split("data:image/png;base64,").Length - 1);
+        Assert.Contains("FAILED", html);
+        Assert.Contains("SSIM", html);
+    }
+}
