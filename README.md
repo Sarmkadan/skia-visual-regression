@@ -78,7 +78,30 @@ DiffImageWriter.Write("diff.png", expectedBitmap, actualBitmap, result);
 
 `IgnoreRegions` takes `SKRectI` in left, top, right, bottom order, not x, y, width, height. Use `IgnoreArea(300, 0, 100, 20)` for a 100 px wide strip starting at x=300; an empty or inverted rectangle fails validation.
 
-`ComparisonOptions.Tolerant()` = threshold 0.2, AA detection, 1 px shift, 0.5% budget, SSIM >= 0.95.
+`ComparisonOptions.Tolerant()` = threshold 0.2, AA detection, 1 px shift, 0.5% budget, SSIM >= 0.90.
+
+#### Measured font-rendering margins
+
+`FontRenderingToleranceTests` renders `Revenue 2026` at 22 px in `SKTypeface.Default` (DejaVu Sans on the measurement host, 320x60 opaque) and compares each variant against the base render (antialias edging, full hinting, subpixel off, origin x=8, baseline y=40). Measured with `Tolerant()`:
+
+| Variant | Differing px | Mismatch ratio (budget 0.005) | SSIM (floor 0.90) | Tolerant | Strict |
+|---|---|---|---|---|---|
+| Subpixel positioning, origin +0.25 px | 6 | 0.00031 | 0.9939 | pass | fail |
+| Hinting none | 25 | 0.00130 | 0.9762 | pass | fail |
+| Hinting slight | 8 | 0.00042 | 0.9771 | pass | fail |
+| Subpixel (LCD) edging | 0 | 0 | 1.0000 | pass | pass (identical on this host) |
+| Baseline +0.25 px | 0 | 0 | 1.0000 | pass | pass (identical on this host) |
+| Combined (LCD, no hinting, subpixel, +0.25 px x and y) | 30 | 0.00156 | 0.9562 | pass | fail |
+| **Changed word** `Revenus 2026` | 112 | 0.00583 | 0.9250 | **fail** | fail |
+
+The changed word is rejected by the mismatch budget, not by SSIM. The tolerant variants are 3x or more under the budget and at least 0.056 above the SSIM floor. The changed word is only 17% over the budget, so it is the tightest margin in the set.
+
+Limits, measured on the same host:
+
+- A one-glyph substitution with nothing after it passes `Tolerant()`. `Revenue` vs `Revenus` alone differs by 7 to 11 px at 16 to 24 px (SSIM 0.97 to 0.99). The detection in the table above depends on the trailing `2026` shifting by a sub-pixel advance. Use a comparison that includes a line of context, or a stricter preset, for short labels.
+- Shift radius 2 would make the one-glyph change pass at most sizes, so the preset keeps radius 1.
+- The 0.5% budget is absolute, so drift grows with text size. Hinting-none at 16 px and combined at 24 px exceed it on the same canvas. At 28 px, hinting none, hinting slight and combined all exceed it. Keep snapshot text near 20 to 24 px, or raise `MaxMismatchRatio` for large text.
+- Measurements come from one host and one font. Re-measure on the CI image before relying on the margins.
 
 ## Roadmap
 

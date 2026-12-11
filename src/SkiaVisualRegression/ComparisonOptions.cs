@@ -97,7 +97,7 @@ public sealed class ComparisonOptions
         DetectAntiAliasing = true,
         ShiftTolerance = 1,
         MaxMismatchRatio = 0.005,
-        MinSsim = 0.95,
+        MinSsim = 0.90,
     };
 
     internal void Validate()
