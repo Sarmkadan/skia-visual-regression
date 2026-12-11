@@ -48,7 +48,7 @@ public void Revenue_chart_renders()
 
 First run: the test fails and writes `__snapshots__/revenue-chart.received.png` next to the test file.
 Review it, then approve by renaming it to `.verified.png`, calling `new GoldenStore(dir).Approve("revenue-chart")`,
-or rerunning with `SKIA_SNAPSHOT_APPROVE=1`. On a later mismatch you get `.received.png`, `.diff.png` and
+or rerunning with `SKIA_SNAPSHOT_APPROVE=1` (`true`, `yes` and `on` work too, case-insensitive and whitespace-trimmed). On a later mismatch you get `.received.png`, `.diff.png` and
 `.report.html` (expected / actual / diff side by side). A passing run removes stale artefacts.
 
 Direct comparison without snapshots:

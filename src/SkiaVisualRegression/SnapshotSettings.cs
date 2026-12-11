@@ -5,7 +5,10 @@ namespace SkiaVisualRegression;
 /// </summary>
 public sealed class SnapshotSettings
 {
-    /// <summary>Environment variable that, when set to <c>1</c> or <c>true</c>, auto-approves received snapshots.</summary>
+    /// <summary>
+    /// Environment variable that auto-approves received snapshots when set. Accepted values, compared case-insensitively
+    /// after trimming whitespace: <c>1</c>, <c>true</c>, <c>yes</c>, <c>on</c>. Any other value, including empty, is ignored.
+    /// </summary>
     public const string ApproveEnvironmentVariable = "SKIA_SNAPSHOT_APPROVE";
 
     /// <summary>
@@ -29,7 +32,20 @@ public sealed class SnapshotSettings
             return true;
         }
 
-        var env = Environment.GetEnvironmentVariable(ApproveEnvironmentVariable);
-        return env is not null && (env == "1" || env.Equals("true", StringComparison.OrdinalIgnoreCase));
+        return AutoApprove || ParseApproveFlag(Environment.GetEnvironmentVariable(ApproveEnvironmentVariable));
+    }
+
+    internal static bool ParseApproveFlag(string? value)
+    {
+        if (value is null)
+        {
+            return false;
+        }
+
+        var trimmed = value.Trim();
+        return trimmed.Equals("1", StringComparison.OrdinalIgnoreCase)
+            || trimmed.Equals("true", StringComparison.OrdinalIgnoreCase)
+            || trimmed.Equals("yes", StringComparison.OrdinalIgnoreCase)
+            || trimmed.Equals("on", StringComparison.OrdinalIgnoreCase);
     }
 }

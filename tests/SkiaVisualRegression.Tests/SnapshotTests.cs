@@ -167,4 +167,38 @@ public sealed class SnapshotTests : IDisposable
         Assert.NotNull(decoded);
         Assert.Empty(Directory.GetFiles(_dir, "*.tmp"));
     }
+
+    [Theory]
+    [InlineData("1", true)]
+    [InlineData("1 ", true)]
+    [InlineData(" TRUE\t", true)]
+    [InlineData("Yes", true)]
+    [InlineData("on", true)]
+    [InlineData("0", false)]
+    [InlineData("", false)]
+    [InlineData("  ", false)]
+    [InlineData("false", false)]
+    [InlineData("2", false)]
+    [InlineData(null, false)]
+    public void ParseApproveFlag_AcceptsTruthyValues(string? value, bool expected)
+    {
+        Assert.Equal(expected, SnapshotSettings.ParseApproveFlag(value));
+    }
+
+    [Fact]
+    public void EnvironmentVariable_ApprovesMissingSnapshot()
+    {
+        var previous = Environment.GetEnvironmentVariable(SnapshotSettings.ApproveEnvironmentVariable);
+        try
+        {
+            Environment.SetEnvironmentVariable(SnapshotSettings.ApproveEnvironmentVariable, "1 ");
+            using var bmp = Fixtures.Chart(7);
+            Assert.Null(SkiaSnapshot.Verify(bmp, "env", new SnapshotSettings { Directory = _dir }));
+            Assert.True(new GoldenStore(_dir).HasVerified("env"));
+        }
+        finally
+        {
+            Environment.SetEnvironmentVariable(SnapshotSettings.ApproveEnvironmentVariable, previous);
+        }
+    }
 }
