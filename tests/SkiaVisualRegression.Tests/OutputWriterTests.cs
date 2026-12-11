@@ -111,4 +111,62 @@ public class OutputWriterTests
             }
         }
     }
+
+    [Fact]
+    public void Render_ExpectedOfOtherSize_ThrowsArgumentException()
+    {
+        using var a = Fixtures.Solid(10, 10, SKColors.White);
+        using var b = Fixtures.Solid(10, 10, SKColors.White);
+        var r = new ImageComparer().Compare(a, b);
+        using var bigger = Fixtures.Solid(20, 20, SKColors.White);
+        var ex = Assert.Throws<ArgumentException>(() => DiffImageWriter.Render(bigger, b, r));
+        Assert.Equal("expected", ex.ParamName);
+        Assert.Contains("20x20", ex.Message);
+        Assert.Contains("10x10", ex.Message);
+    }
+
+    [Fact]
+    public void Render_ExpectedSmallerThanResult_ThrowsArgumentException()
+    {
+        using var a = Fixtures.Solid(10, 10, SKColors.White);
+        using var b = Fixtures.Solid(10, 10, SKColors.White);
+        var r = new ImageComparer().Compare(a, b);
+        using var smaller = Fixtures.Solid(5, 5, SKColors.White);
+        var ex = Assert.Throws<ArgumentException>(() => DiffImageWriter.Render(smaller, b, r));
+        Assert.Equal("expected", ex.ParamName);
+        Assert.Contains("5x5", ex.Message);
+        Assert.Contains("10x10", ex.Message);
+    }
+
+    [Fact]
+    public void Render_ActualOfOtherSize_ThrowsArgumentException()
+    {
+        using var a = Fixtures.Solid(10, 10, SKColors.White);
+        using var b = Fixtures.Solid(10, 10, SKColors.White);
+        var r = new ImageComparer().Compare(a, b);
+        using var bigger = Fixtures.Solid(20, 20, SKColors.White);
+        var ex = Assert.Throws<ArgumentException>(() => DiffImageWriter.Render(a, bigger, r));
+        Assert.Equal("actual", ex.ParamName);
+        Assert.Contains("20x20", ex.Message);
+        Assert.Contains("10x10", ex.Message);
+    }
+
+    [Fact]
+    public void Render_SizeMismatchResult_StillAcceptsDifferentSizes()
+    {
+        using var a = Fixtures.Solid(10, 10, SKColors.White);
+        using var b = Fixtures.Solid(14, 12, SKColors.White);
+        var r = new ImageComparer().Compare(a, b);
+        using var diff = DiffImageWriter.Render(a, b, r);
+        Assert.Equal(14, diff.Width);
+        Assert.Equal(12, diff.Height);
+    }
+
+    [Fact]
+    public void EncodePng_EmptyBitmap_ThrowsArgumentException()
+    {
+        using var empty = new SKBitmap();
+        var ex = Assert.Throws<ArgumentException>(() => DiffImageWriter.EncodePng(empty));
+        Assert.Contains("empty", ex.Message);
+    }
 }

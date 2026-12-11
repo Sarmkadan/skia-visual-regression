@@ -28,6 +28,20 @@ public static class DiffImageWriter
             return RenderSizeMismatch(expected, actual);
         }
 
+        if (expected.Width != result.Width || expected.Height != result.Height)
+        {
+            throw new ArgumentException(
+                $"Expected bitmap is {expected.Width}x{expected.Height} but the result describes a {result.Width}x{result.Height} comparison.",
+                nameof(expected));
+        }
+
+        if (actual.Width != result.Width || actual.Height != result.Height)
+        {
+            throw new ArgumentException(
+                $"Actual bitmap is {actual.Width}x{actual.Height} but the result describes a {result.Width}x{result.Height} comparison.",
+                nameof(actual));
+        }
+
         var src = PixelBuffer.FromBitmap(expected);
         var outData = new byte[src.Data.Length];
         for (var i = 0; i < result.Width * result.Height; i++)
@@ -80,6 +94,13 @@ public static class DiffImageWriter
 
     internal static byte[] EncodePng(SKBitmap bitmap)
     {
+        ArgumentNullException.ThrowIfNull(bitmap);
+        if (bitmap.Width == 0 || bitmap.Height == 0)
+        {
+            throw new ArgumentException(
+                $"Cannot encode an empty bitmap ({bitmap.Width}x{bitmap.Height}).", nameof(bitmap));
+        }
+
         using var data = bitmap.Encode(SKEncodedImageFormat.Png, 100)
             ?? throw new InvalidOperationException("PNG encoding failed.");
         return data.ToArray();
