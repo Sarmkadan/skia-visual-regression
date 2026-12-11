@@ -85,5 +85,5 @@ internal static class RegionClusterer
     }
 
     private static bool Near(SKRectI a, SKRectI b, int d) =>
-        a.Left <= b.Right + d && b.Left <= a.Right + d && a.Top <= b.Bottom + d && b.Top <= a.Bottom + d;
+        a.Left <= (long)b.Right + d && b.Left <= (long)a.Right + d && a.Top <= (long)b.Bottom + d && b.Top <= (long)a.Bottom + d;
 }

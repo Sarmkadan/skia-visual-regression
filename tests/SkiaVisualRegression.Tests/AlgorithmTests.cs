@@ -60,6 +60,66 @@ public class AlgorithmTests
     }
 
     [Fact]
+    public void Clusterer_MaxDistance_MergesEverything()
+    {
+        var boxes = new List<SKRectI> { new(0, 0, 2, 2), new(1000, 1000, 1002, 1002) };
+        var merged = RegionClusterer.Merge(boxes, int.MaxValue);
+        Assert.Equal(new SKRectI(0, 0, 1002, 1002), Assert.Single(merged));
+    }
+
+    [Fact]
+    public void Comparer_MaxClusterDistance_YieldsSingleBox()
+    {
+        using var a = Fixtures.Solid(200, 200, SKColors.White);
+        using var b = Fixtures.Solid(200, 200, SKColors.White);
+        b.SetPixel(3, 3, SKColors.Black);
+        b.SetPixel(190, 180, SKColors.Black);
+        var r = new ImageComparer(new ComparisonOptions { ClusterDistance = int.MaxValue }).Compare(a, b);
+        Assert.Equal(new SKRectI(3, 3, 191, 181), Assert.Single(r.BoundingBoxes));
+    }
+
+    [Fact]
+    public void Clusterer_ChainMergesTransitively()
+    {
+        var boxes = new List<SKRectI> { new(0, 0, 2, 2), new(4, 0, 6, 2), new(8, 0, 10, 2) };
+        Assert.Equal(new SKRectI(0, 0, 10, 2), Assert.Single(RegionClusterer.Merge(boxes, 2)));
+    }
+
+    [Fact]
+    public void Clusterer_GapOfDistancePlusOne_StaysSeparate()
+    {
+        var boxes = new List<SKRectI> { new(0, 0, 2, 2), new(5, 0, 7, 2) };
+        Assert.Equal(2, RegionClusterer.Merge(boxes, 2).Count);
+    }
+
+    [Fact]
+    public void Clusterer_ResultIsSortedTopThenLeft()
+    {
+        var boxes = new List<SKRectI> { new(50, 50, 52, 52), new(30, 0, 32, 2), new(0, 0, 2, 2) };
+        var merged = RegionClusterer.Merge(boxes, 0);
+        Assert.Equal(
+            new[] { new SKRectI(0, 0, 2, 2), new SKRectI(30, 0, 32, 2), new SKRectI(50, 50, 52, 52) },
+            merged);
+    }
+
+    [Fact]
+    public void Clusterer_IgnoresNonDifferentKinds()
+    {
+        var mask = new PixelKind[25];
+        mask[0] = PixelKind.AntiAliased;
+        mask[7] = PixelKind.Shifted;
+        mask[24] = PixelKind.Ignored;
+        Assert.Empty(RegionClusterer.Cluster(mask, 5, 5, 4));
+    }
+
+    [Fact]
+    public void Clusterer_DistanceZero_TouchingBoxesMerge()
+    {
+        var boxes = new List<SKRectI> { new(0, 0, 2, 2), new(2, 0, 4, 2) };
+        Assert.Equal(new SKRectI(0, 0, 4, 2), Assert.Single(RegionClusterer.Merge(boxes, 0)));
+    }
+
+    [Fact]
     public void PixelBuffer_RoundTripsThroughBitmap()
     {
         using var a = Fixtures.Chart(9);
