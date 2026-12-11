@@ -127,15 +127,27 @@ public sealed class GoldenStore
     /// Converts an arbitrary snapshot name into a safe file name stem. Path separators become dots.
     /// The result is never empty, has no leading or trailing dots or whitespace, is at most <see cref="MaxStemLength"/>
     /// characters, and is never a Windows reserved device name (such names get a leading underscore).
+    /// The result is Unicode NFC-normalised so canonically equivalent spellings share one stem; lone UTF-16
+    /// surrogates are replaced with an underscore, while valid surrogate pairs are kept.
     /// </summary>
     public static string Sanitize(string name)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(name);
+        var text = name.Trim();
         var invalid = Path.GetInvalidFileNameChars();
-        var sb = new StringBuilder(name.Length);
-        foreach (var c in name.Trim())
+        var sb = new StringBuilder(text.Length);
+        for (var i = 0; i < text.Length; i++)
         {
-            if (c is '/' or '\\')
+            var c = text[i];
+            if (char.IsHighSurrogate(c) && i + 1 < text.Length && char.IsLowSurrogate(text[i + 1]))
+            {
+                sb.Append(c).Append(text[++i]);
+            }
+            else if (char.IsSurrogate(c))
+            {
+                sb.Append('_');
+            }
+            else if (c is '/' or '\\')
             {
                 sb.Append('.');
             }
@@ -149,7 +161,9 @@ public sealed class GoldenStore
             }
         }
 
-        var result = sb.ToString();
+        // Normalising after the surrogate mapping means Normalize never sees a lone surrogate, so it cannot throw and
+        // a name with a bad surrogate still gets its combining marks normalised (keeps Sanitize idempotent).
+        var result = sb.ToString().Normalize(NormalizationForm.FormC);
         while (result.Contains("..", StringComparison.Ordinal))
         {
             result = result.Replace("..", ".", StringComparison.Ordinal);
