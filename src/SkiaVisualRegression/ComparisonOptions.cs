@@ -59,6 +59,30 @@ public sealed class ComparisonOptions
     }
 
     /// <summary>
+    /// Adds an ignored region given as a top-left position and a size, and returns this instance for chaining.
+    /// </summary>
+    /// <param name="x">Left edge in pixels; may be negative or past the image edge, in which case the region is clamped.</param>
+    /// <param name="y">Top edge in pixels; may be negative or past the image edge, in which case the region is clamped.</param>
+    /// <param name="width">Width in pixels; must be greater than zero.</param>
+    /// <param name="height">Height in pixels; must be greater than zero.</param>
+    /// <exception cref="ArgumentOutOfRangeException"><paramref name="width"/> or <paramref name="height"/> is not positive.</exception>
+    public ComparisonOptions IgnoreArea(int x, int y, int width, int height)
+    {
+        if (width <= 0)
+        {
+            throw new ArgumentOutOfRangeException(nameof(width), width, "Width must be greater than zero.");
+        }
+
+        if (height <= 0)
+        {
+            throw new ArgumentOutOfRangeException(nameof(height), height, "Height must be greater than zero.");
+        }
+
+        IgnoreRegions.Add(SKRectI.Create(x, y, width, height));
+        return this;
+    }
+
+    /// <summary>
     /// Creates strict options: any differing pixel fails the comparison.
     /// </summary>
     public static ComparisonOptions Strict() => new() { Threshold = 0.0, DetectAntiAliasing = false };
@@ -101,6 +125,19 @@ public sealed class ComparisonOptions
         if (ClusterDistance < 0)
         {
             throw new ArgumentOutOfRangeException(nameof(ClusterDistance), ClusterDistance, "ClusterDistance must not be negative.");
+        }
+
+        for (var i = 0; i < IgnoreRegions.Count; i++)
+        {
+            var region = IgnoreRegions[i];
+            if (region.Right <= region.Left || region.Bottom <= region.Top)
+            {
+                throw new ArgumentException(
+                    string.Create(
+                        System.Globalization.CultureInfo.InvariantCulture,
+                        $"IgnoreRegions[{i}] is empty or inverted (left {region.Left}, top {region.Top}, right {region.Right}, bottom {region.Bottom}). SKRectI takes left, top, right, bottom; use IgnoreArea(x, y, width, height) for a position and size."),
+                    nameof(IgnoreRegions));
+            }
         }
     }
 }

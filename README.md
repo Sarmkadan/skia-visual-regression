@@ -76,6 +76,8 @@ DiffImageWriter.Write("diff.png", expectedBitmap, actualBitmap, result);
 | `ClusterDistance` | 4 | gap in px merged into one bounding box |
 | `IgnoreRegions` | empty | masked rectangles |
 
+`IgnoreRegions` takes `SKRectI` in left, top, right, bottom order, not x, y, width, height. Use `IgnoreArea(300, 0, 100, 20)` for a 100 px wide strip starting at x=300; an empty or inverted rectangle fails validation.
+
 `ComparisonOptions.Tolerant()` = threshold 0.2, AA detection, 1 px shift, 0.5% budget, SSIM >= 0.95.
 
 ## Roadmap
