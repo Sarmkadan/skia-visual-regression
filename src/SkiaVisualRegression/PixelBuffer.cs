@@ -84,14 +84,53 @@ internal sealed class PixelBuffer
         return target;
     }
 
+    /// <summary>Default pixel limit for <see cref="TryDecode"/>: 16384 x 16384.</summary>
+    public const long DefaultMaxPixels = 268_435_456;
+
+    // Length, "IEND" type and CRC of the mandatory final PNG chunk.
+    private static readonly byte[] PngTrailer = { 0, 0, 0, 0, 0x49, 0x45, 0x4E, 0x44, 0xAE, 0x42, 0x60, 0x82 };
+
     /// <summary>
-    /// Decodes an encoded image, returning null instead of throwing for unrecognised data.
+    /// Decodes an encoded image into a new unpremultiplied RGBA8888 bitmap. Returns null for empty, unrecognised
+    /// or incomplete data (for example a truncated file), so a partial image is never compared as if it were whole.
     /// </summary>
-    public static SKBitmap? TryDecode(byte[] encoded)
+    /// <param name="encoded">Encoded image bytes, possibly empty.</param>
+    /// <param name="maxPixels">Largest accepted width times height. Checked against the header before any pixel memory is allocated.</param>
+    /// <returns>A bitmap the caller must dispose, or null if the data cannot be fully decoded.</returns>
+    /// <exception cref="ArgumentException">The header declares more than <paramref name="maxPixels"/> pixels.</exception>
+    public static SKBitmap? TryDecode(byte[] encoded, long maxPixels = DefaultMaxPixels)
     {
         using var data = SKData.CreateCopy(encoded);
         using var codec = SKCodec.Create(data);
-        return codec is null ? null : SKBitmap.Decode(codec);
+        if (codec is null)
+        {
+            return null;
+        }
+
+        var size = codec.Info;
+        long pixels = (long)size.Width * size.Height;
+        if (pixels > maxPixels)
+        {
+            throw new ArgumentException(
+                $"Image is {size.Width}x{size.Height} ({pixels} pixels), above the supported limit of {maxPixels} pixels.",
+                nameof(encoded));
+        }
+
+        // libpng decodes every pixel even when the trailing IEND chunk is cut off, so check it explicitly.
+        if (codec.EncodedFormat == SKEncodedImageFormat.Png && !encoded.AsSpan().EndsWith(PngTrailer))
+        {
+            return null;
+        }
+
+        var info = new SKImageInfo(size.Width, size.Height, SKColorType.Rgba8888, SKAlphaType.Unpremul, size.ColorSpace);
+        var bitmap = new SKBitmap(info);
+        if (codec.GetPixels(info, bitmap.GetPixels()) == SKCodecResult.Success)
+        {
+            return bitmap;
+        }
+
+        bitmap.Dispose();
+        return null;
     }
 
     public SKBitmap ToBitmap()
