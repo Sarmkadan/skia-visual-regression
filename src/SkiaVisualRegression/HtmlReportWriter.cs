@@ -57,8 +57,9 @@ public static class HtmlReportWriter
     /// </summary>
     public static void Write(string path, string name, byte[] expectedPng, byte[] actualPng, byte[]? diffPng, DiffResult result)
     {
-        ArgumentException.ThrowIfNullOrEmpty(path);
-        File.WriteAllText(path, Build(name, expectedPng, actualPng, diffPng, result), Encoding.UTF8);
+        ArgumentException.ThrowIfNullOrWhiteSpace(path);
+        var html = Build(name, expectedPng, actualPng, diffPng, result);
+        File.WriteAllText(OutputPaths.PrepareOutputPath(path), html, Encoding.UTF8);
     }
 
     private static void Row(StringBuilder sb, string key, string value) =>

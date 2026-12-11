@@ -88,8 +88,9 @@ public static class DiffImageWriter
     /// </summary>
     public static void Write(string path, SKBitmap expected, SKBitmap actual, DiffResult result, bool drawBoundingBoxes = true)
     {
-        ArgumentException.ThrowIfNullOrEmpty(path);
-        File.WriteAllBytes(path, RenderPng(expected, actual, result, drawBoundingBoxes));
+        ArgumentException.ThrowIfNullOrWhiteSpace(path);
+        var png = RenderPng(expected, actual, result, drawBoundingBoxes);
+        File.WriteAllBytes(OutputPaths.PrepareOutputPath(path), png);
     }
 
     internal static byte[] EncodePng(SKBitmap bitmap)
