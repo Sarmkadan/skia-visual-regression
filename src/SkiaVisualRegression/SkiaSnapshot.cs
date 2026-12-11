@@ -30,6 +30,7 @@ public static class SkiaSnapshot
         ArgumentException.ThrowIfNullOrWhiteSpace(name);
         settings ??= new SnapshotSettings();
         var store = new GoldenStore(ResolveDirectory(settings, callerFilePath));
+        SnapshotNameRegistry.Claim(store, name);
         var receivedPng = DiffImageWriter.EncodePng(bitmap);
         var verifiedPng = store.ReadVerified(name);
 

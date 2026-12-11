@@ -14,6 +14,8 @@ public sealed class SnapshotTests : IDisposable
         }
     }
 
+    public SnapshotTests() => SnapshotNameRegistry.Reset();
+
     private SnapshotSettings Settings(bool approve = false) => new() { Directory = _dir, AutoApprove = approve };
 
     [Fact]
@@ -188,6 +190,37 @@ public sealed class SnapshotTests : IDisposable
         {
             Environment.SetEnvironmentVariable(SnapshotSettings.DirectoryEnvironmentVariable, previous);
         }
+    }
+
+    [Fact]
+    public void Verify_SameNameTwice_DoesNotThrowCollision()
+    {
+        using var bmp = Fixtures.Solid(4, 4, SKColors.White);
+        SkiaSnapshot.Verify(bmp, "a:b", Settings(approve: true));
+        var result = SkiaSnapshot.Verify(bmp, "a:b", Settings());
+        Assert.True(result!.Passed);
+    }
+
+    [Fact]
+    public void Verify_DifferentNamesSameStem_Throws()
+    {
+        using var bmp = Fixtures.Solid(4, 4, SKColors.White);
+        SkiaSnapshot.Verify(bmp, "a:b", Settings(approve: true));
+        var ex = Assert.Throws<InvalidOperationException>(() => SkiaSnapshot.Verify(bmp, "a_b", Settings()));
+        Assert.Contains("'a:b'", ex.Message);
+        Assert.Contains("'a_b'", ex.Message);
+    }
+
+    [Fact]
+    public void Verify_SameStemInDifferentDirectories_IsAllowed()
+    {
+        using var bmp = Fixtures.Solid(4, 4, SKColors.White);
+        var first = new SnapshotSettings { Directory = Path.Combine(_dir, "one"), AutoApprove = true };
+        var second = new SnapshotSettings { Directory = Path.Combine(_dir, "two"), AutoApprove = true };
+        SkiaSnapshot.Verify(bmp, "a:b", first);
+        SkiaSnapshot.Verify(bmp, "a_b", second);
+        Assert.True(File.Exists(Path.Combine(_dir, "one", "a_b.verified.png")));
+        Assert.True(File.Exists(Path.Combine(_dir, "two", "a_b.verified.png")));
     }
 
     [Fact]
