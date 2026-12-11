@@ -1,3 +1,4 @@
+using System.Security.Cryptography;
 using System.Text;
 
 namespace SkiaVisualRegression;
@@ -102,7 +103,23 @@ public sealed class GoldenStore
     }
 
     /// <summary>
+    /// Maximum length, in characters, of a stem returned by <see cref="Sanitize"/>. Longer stems are shortened and suffixed with a hash.
+    /// </summary>
+    internal const int MaxStemLength = 120;
+
+    private const int HashSuffixLength = 9; // '~' followed by 8 lowercase hex digits
+
+    private static readonly HashSet<string> ReservedDeviceNames = new(StringComparer.OrdinalIgnoreCase)
+    {
+        "CON", "PRN", "AUX", "NUL",
+        "COM1", "COM2", "COM3", "COM4", "COM5", "COM6", "COM7", "COM8", "COM9",
+        "LPT1", "LPT2", "LPT3", "LPT4", "LPT5", "LPT6", "LPT7", "LPT8", "LPT9",
+    };
+
+    /// <summary>
     /// Converts an arbitrary snapshot name into a safe file name stem. Path separators become dots.
+    /// The result is never empty, has no leading or trailing dots or whitespace, is at most <see cref="MaxStemLength"/>
+    /// characters, and is never a Windows reserved device name (such names get a leading underscore).
     /// </summary>
     public static string Sanitize(string name)
     {
@@ -125,13 +142,55 @@ public sealed class GoldenStore
             }
         }
 
-        var result = sb.ToString().Trim('.');
+        var result = sb.ToString();
         while (result.Contains("..", StringComparison.Ordinal))
         {
             result = result.Replace("..", ".", StringComparison.Ordinal);
         }
 
-        return result.Length == 0 ? "_" : result;
+        result = TrimDotsAndWhitespace(result);
+        if (result.Length == 0)
+        {
+            return "_";
+        }
+
+        if (IsReservedDeviceName(result))
+        {
+            result = "_" + result;
+        }
+
+        return result.Length <= MaxStemLength ? result : Shorten(result, name);
+    }
+
+    private static string TrimDotsAndWhitespace(string value)
+    {
+        string previous;
+        do
+        {
+            previous = value;
+            value = value.Trim().Trim('.');
+        }
+        while (value != previous);
+
+        return value;
+    }
+
+    private static bool IsReservedDeviceName(string stem)
+    {
+        var dot = stem.IndexOf('.');
+        return ReservedDeviceNames.Contains(dot < 0 ? stem : stem[..dot]);
+    }
+
+    private static string Shorten(string stem, string name)
+    {
+        var keep = MaxStemLength - HashSuffixLength;
+        if (char.IsHighSurrogate(stem[keep - 1]))
+        {
+            keep--;
+        }
+
+        var hash = SHA256.HashData(Encoding.UTF8.GetBytes(name));
+        return $"{stem[..keep]}~{Convert.ToHexStringLower(hash.AsSpan(0, 4))}";
     }
 
     private string PathFor(string name, string suffix) => Path.Combine(Directory, $"{Sanitize(name)}.{suffix}");
