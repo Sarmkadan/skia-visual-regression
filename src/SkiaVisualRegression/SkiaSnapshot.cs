@@ -109,7 +109,27 @@ public static class SkiaSnapshot
             return settings.Directory;
         }
 
-        var dir = string.IsNullOrEmpty(callerFilePath) ? null : Path.GetDirectoryName(callerFilePath);
-        return Path.Combine(dir ?? AppContext.BaseDirectory, "__snapshots__");
+        var fromEnvironment = Environment.GetEnvironmentVariable(SnapshotSettings.DirectoryEnvironmentVariable);
+        if (!string.IsNullOrWhiteSpace(fromEnvironment))
+        {
+            return Path.GetFullPath(fromEnvironment);
+        }
+
+        if (string.IsNullOrEmpty(callerFilePath))
+        {
+            return Path.Combine(AppContext.BaseDirectory, "__snapshots__");
+        }
+
+        var dir = Path.GetDirectoryName(callerFilePath);
+        if (dir is not null && Directory.Exists(dir))
+        {
+            return Path.Combine(dir, "__snapshots__");
+        }
+
+        throw new InvalidOperationException(
+            $"Cannot locate the snapshot directory: the source directory of the caller '{callerFilePath}' does not exist on this machine. " +
+            "This is typical for deterministic builds (ContinuousIntegrationBuild, SourceLink PathMap) that rewrite caller paths. " +
+            $"Set {nameof(SnapshotSettings)}.{nameof(SnapshotSettings.Directory)} or the {SnapshotSettings.DirectoryEnvironmentVariable} " +
+            "environment variable to the committed snapshot folder.");
     }
 }

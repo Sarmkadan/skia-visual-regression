@@ -96,9 +96,67 @@ public sealed class SnapshotTests : IDisposable
     public void DefaultDirectory_IsNextToCallerFile()
     {
         using var bmp = Fixtures.Solid(4, 4, SKColors.White);
+        Directory.CreateDirectory(_dir);
         var fakeCaller = Path.Combine(_dir, "MyTests.cs");
         Assert.Throws<SnapshotMismatchException>(() => SkiaSnapshot.Verify(bmp, "x", null, fakeCaller));
         Assert.True(File.Exists(Path.Combine(_dir, "__snapshots__", "x.received.png")));
+    }
+
+    [Fact]
+    public void MappedCallerPath_ThrowsHelpfulError()
+    {
+        using var bmp = Fixtures.Solid(4, 4, SKColors.White);
+        var mappedCaller = "/_/src/Nope-" + Guid.NewGuid().ToString("N") + "/MyTests.cs";
+        var previous = Environment.GetEnvironmentVariable(SnapshotSettings.DirectoryEnvironmentVariable);
+        try
+        {
+            Environment.SetEnvironmentVariable(SnapshotSettings.DirectoryEnvironmentVariable, null);
+            var ex = Assert.Throws<InvalidOperationException>(() => SkiaSnapshot.Verify(bmp, "x", null, mappedCaller));
+            Assert.Contains(SnapshotSettings.DirectoryEnvironmentVariable, ex.Message);
+            Assert.Contains(mappedCaller, ex.Message);
+            Assert.False(Directory.Exists(Path.GetDirectoryName(mappedCaller)));
+        }
+        finally
+        {
+            Environment.SetEnvironmentVariable(SnapshotSettings.DirectoryEnvironmentVariable, previous);
+        }
+    }
+
+    [Fact]
+    public void EnvironmentDirectory_OverridesCallerPath()
+    {
+        var previous = Environment.GetEnvironmentVariable(SnapshotSettings.DirectoryEnvironmentVariable);
+        try
+        {
+            Environment.SetEnvironmentVariable(SnapshotSettings.DirectoryEnvironmentVariable, Path.Combine(_dir, "envsnaps"));
+            using var bmp = Fixtures.Solid(4, 4, SKColors.White);
+            var mappedCaller = "/_/src/Nope-" + Guid.NewGuid().ToString("N") + "/MyTests.cs";
+            Assert.Throws<SnapshotMismatchException>(() => SkiaSnapshot.Verify(bmp, "x", null, mappedCaller));
+            Assert.True(File.Exists(Path.Combine(_dir, "envsnaps", "x.received.png")));
+        }
+        finally
+        {
+            Environment.SetEnvironmentVariable(SnapshotSettings.DirectoryEnvironmentVariable, previous);
+        }
+    }
+
+    [Fact]
+    public void ExplicitDirectory_WinsOverEnvironment()
+    {
+        var previous = Environment.GetEnvironmentVariable(SnapshotSettings.DirectoryEnvironmentVariable);
+        try
+        {
+            Environment.SetEnvironmentVariable(SnapshotSettings.DirectoryEnvironmentVariable, Path.Combine(_dir, "a"));
+            using var bmp = Fixtures.Solid(4, 4, SKColors.White);
+            var settings = new SnapshotSettings { Directory = Path.Combine(_dir, "b") };
+            Assert.Throws<SnapshotMismatchException>(() => SkiaSnapshot.Verify(bmp, "x", settings));
+            Assert.True(File.Exists(Path.Combine(_dir, "b", "x.received.png")));
+            Assert.False(Directory.Exists(Path.Combine(_dir, "a")));
+        }
+        finally
+        {
+            Environment.SetEnvironmentVariable(SnapshotSettings.DirectoryEnvironmentVariable, previous);
+        }
     }
 
     [Fact]

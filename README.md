@@ -51,6 +51,8 @@ Review it, then approve by renaming it to `.verified.png`, calling `new GoldenSt
 or rerunning with `SKIA_SNAPSHOT_APPROVE=1` (`true`, `yes` and `on` work too, case-insensitive and whitespace-trimmed). On a later mismatch you get `.received.png`, `.diff.png` and
 `.report.html` (expected / actual / diff side by side). A passing run removes stale artefacts.
 
+The snapshot folder is resolved in this order: `SnapshotSettings.Directory`; then the `SKIA_SNAPSHOT_DIRECTORY` environment variable (used as the folder itself); then `__snapshots__` next to the calling test file. The last step needs the source directory to exist on the machine running the tests. Deterministic builds (`ContinuousIntegrationBuild`, SourceLink path mapping) rewrite caller paths to something like `/_/tests/...`, so on CI set `SKIA_SNAPSHOT_DIRECTORY` to the committed snapshot folder or pass `Directory` explicitly. If neither applies, the error names both remedies.
+
 Direct comparison without snapshots:
 
 ```csharp

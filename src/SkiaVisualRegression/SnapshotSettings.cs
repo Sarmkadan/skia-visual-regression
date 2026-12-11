@@ -12,6 +12,12 @@ public sealed class SnapshotSettings
     public const string ApproveEnvironmentVariable = "SKIA_SNAPSHOT_APPROVE";
 
     /// <summary>
+    /// Environment variable holding the snapshot directory itself, used when <see cref="Directory"/> is not set. Relative
+    /// paths are resolved against the current working directory. Empty or whitespace values are ignored.
+    /// </summary>
+    public const string DirectoryEnvironmentVariable = "SKIA_SNAPSHOT_DIRECTORY";
+
+    /// <summary>
     /// Gets or sets the snapshot directory. When <c>null</c>, a <c>__snapshots__</c> folder next to the calling test source file is used.
     /// </summary>
     public string? Directory { get; set; }
