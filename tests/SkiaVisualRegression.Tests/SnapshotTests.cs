@@ -2,6 +2,7 @@ using SkiaSharp;
 
 namespace SkiaVisualRegression.Tests;
 
+[Collection("serial")]
 public sealed class SnapshotTests : IDisposable
 {
     private readonly string _dir = Path.Combine(Path.GetTempPath(), "svr-tests-" + Guid.NewGuid().ToString("N"));
