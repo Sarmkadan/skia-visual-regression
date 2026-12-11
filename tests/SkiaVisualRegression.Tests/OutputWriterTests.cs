@@ -67,4 +67,48 @@ public class OutputWriterTests
         Assert.Contains("FAILED", html);
         Assert.Contains("SSIM", html);
     }
+
+    [Fact]
+    public void DiffImage_OutlineDoesNotCoverTopLeftBorderPixel()
+    {
+        using var a = Fixtures.Solid(20, 20, SKColors.White);
+        using var b = Fixtures.Solid(20, 20, SKColors.White);
+        b.SetPixel(0, 0, SKColors.Black);
+        var r = new ImageComparer().Compare(a, b);
+        using var diff = DiffImageWriter.Render(a, b, r);
+        Assert.Equal(new SKColor(255, 0, 0), diff.GetPixel(0, 0));
+        Assert.Equal(new SKColor(255, 0, 255), diff.GetPixel(1, 1));
+        Assert.Equal(new SKColor(255, 0, 255), diff.GetPixel(1, 0));
+        Assert.Equal(new SKColor(255, 0, 255), diff.GetPixel(0, 1));
+    }
+
+    [Fact]
+    public void DiffImage_OutlineDoesNotCoverBottomRightBorderPixel()
+    {
+        using var a = Fixtures.Solid(20, 20, SKColors.White);
+        using var b = Fixtures.Solid(20, 20, SKColors.White);
+        b.SetPixel(19, 19, SKColors.Black);
+        var r = new ImageComparer().Compare(a, b);
+        using var diff = DiffImageWriter.Render(a, b, r);
+        Assert.Equal(new SKColor(255, 0, 0), diff.GetPixel(19, 19));
+        Assert.Equal(new SKColor(255, 0, 255), diff.GetPixel(18, 18));
+        Assert.Equal(new SKColor(255, 0, 255), diff.GetPixel(18, 19));
+        Assert.Equal(new SKColor(255, 0, 255), diff.GetPixel(19, 18));
+    }
+
+    [Fact]
+    public void DiffImage_FullImageBox_DrawsNoOutline()
+    {
+        using var a = Fixtures.Solid(6, 6, SKColors.White);
+        using var b = Fixtures.Solid(6, 6, SKColors.Black);
+        var r = new ImageComparer(new ComparisonOptions { DetectAntiAliasing = false }).Compare(a, b);
+        using var diff = DiffImageWriter.Render(a, b, r);
+        for (var y = 0; y < diff.Height; y++)
+        {
+            for (var x = 0; x < diff.Width; x++)
+            {
+                Assert.Equal(new SKColor(255, 0, 0), diff.GetPixel(x, y));
+            }
+        }
+    }
 }

@@ -125,18 +125,41 @@ public static class DiffImageWriter
 
     private static void Outline(byte[] data, int w, int h, SKRectI box)
     {
-        int l = Math.Max(0, box.Left - 1), t = Math.Max(0, box.Top - 1);
-        int r = Math.Min(w - 1, box.Right), b = Math.Min(h - 1, box.Bottom);
-        for (var x = l; x <= r; x++)
+        // The frame sits one pixel outside the exclusive box. A side that falls outside the image is skipped
+        // instead of being clamped onto the box, so a box touching an edge never paints over its own pixels.
+        int l = box.Left - 1, t = box.Top - 1, r = box.Right, b = box.Bottom;
+        int x0 = Math.Max(0, l), x1 = Math.Min(w - 1, r);
+        int y0 = Math.Max(0, t), y1 = Math.Min(h - 1, b);
+        if (t >= 0)
         {
-            Put(data, (t * w) + x, BoxColor);
-            Put(data, (b * w) + x, BoxColor);
+            for (var x = x0; x <= x1; x++)
+            {
+                Put(data, (t * w) + x, BoxColor);
+            }
         }
 
-        for (var y = t; y <= b; y++)
+        if (b <= h - 1)
         {
-            Put(data, (y * w) + l, BoxColor);
-            Put(data, (y * w) + r, BoxColor);
+            for (var x = x0; x <= x1; x++)
+            {
+                Put(data, (b * w) + x, BoxColor);
+            }
+        }
+
+        if (l >= 0)
+        {
+            for (var y = y0; y <= y1; y++)
+            {
+                Put(data, (y * w) + l, BoxColor);
+            }
+        }
+
+        if (r <= w - 1)
+        {
+            for (var y = y0; y <= y1; y++)
+            {
+                Put(data, (y * w) + r, BoxColor);
+            }
         }
     }
 }
