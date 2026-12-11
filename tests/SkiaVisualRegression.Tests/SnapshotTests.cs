@@ -71,6 +71,37 @@ public sealed class SnapshotTests : IDisposable
     }
 
     [Fact]
+    public void SizeMismatch_MessageNamesBothSizes()
+    {
+        using var expected = Fixtures.Solid(10, 10, SKColors.White);
+        using var actual = Fixtures.Solid(12, 10, SKColors.White);
+        SkiaSnapshot.Verify(expected, "size", Settings(approve: true));
+        var ex = Assert.Throws<SnapshotMismatchException>(() => SkiaSnapshot.Verify(actual, "size", Settings()));
+        Assert.Contains("expected 10x10", ex.Message);
+        Assert.Contains("actual 12x10", ex.Message);
+        Assert.True(ex.Result!.SizeMismatch);
+    }
+
+    [Fact]
+    public void Mismatch_WithoutReport_RemovesStaleDiffAndReport()
+    {
+        using var good = Fixtures.Chart(3);
+        using var bad = Fixtures.Chart(3, 12);
+        SkiaSnapshot.Verify(good, "stale", Settings(approve: true));
+        Assert.Throws<SnapshotMismatchException>(() => SkiaSnapshot.Verify(bad, "stale", Settings()));
+        var store = new GoldenStore(_dir);
+        Assert.True(File.Exists(store.DiffPath("stale")));
+        Assert.True(File.Exists(store.ReportPath("stale")));
+
+        var ex = Assert.Throws<SnapshotMismatchException>(() =>
+            SkiaSnapshot.Verify(bad, "stale", new SnapshotSettings { Directory = _dir, WriteReport = false }));
+        Assert.Null(ex.ReportPath);
+        Assert.True(File.Exists(ex.ReceivedPath));
+        Assert.False(File.Exists(store.DiffPath("stale")));
+        Assert.False(File.Exists(store.ReportPath("stale")));
+    }
+
+    [Fact]
     public void AutoApprove_OverwritesVerifiedOnMismatch()
     {
         using var v1 = Fixtures.Chart(5);

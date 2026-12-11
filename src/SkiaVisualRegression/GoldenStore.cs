@@ -102,6 +102,13 @@ public sealed class GoldenStore
         DeleteIfExists(ReportPath(name));
     }
 
+    /// <summary>Removes the diff image and HTML report for <paramref name="name"/>, keeping the received image.</summary>
+    internal void ClearReportArtifacts(string name)
+    {
+        DeleteIfExists(DiffPath(name));
+        DeleteIfExists(ReportPath(name));
+    }
+
     /// <summary>
     /// Maximum length, in characters, of a stem returned by <see cref="Sanitize"/>. Longer stems are shortened and suffixed with a hash.
     /// </summary>

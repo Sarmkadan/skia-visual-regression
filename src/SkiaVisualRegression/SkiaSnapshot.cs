@@ -43,6 +43,7 @@ public static class SkiaSnapshot
             }
 
             var path = store.WriteReceived(name, receivedPng);
+            store.ClearReportArtifacts(name);
             throw new SnapshotMismatchException(
                 $"No verified snapshot for '{name}'. Review {path} and rename it to {store.VerifiedPath(name)} " +
                 $"(or rerun with {SnapshotSettings.ApproveEnvironmentVariable}=1).",
@@ -92,9 +93,17 @@ public static class SkiaSnapshot
             reportPath = store.ReportPath(name);
             HtmlReportWriter.Write(reportPath, name, verifiedPng, receivedPng, diffPng, result);
         }
+        else
+        {
+            store.ClearReportArtifacts(name);
+        }
+
+        var summary = result.SizeMismatch
+            ? $"size mismatch, expected {expected.Width}x{expected.Height}, actual {actual.Width}x{actual.Height}."
+            : result.Describe();
 
         throw new SnapshotMismatchException(
-            $"Snapshot '{name}' does not match: {result.Describe()} Received: {receivedPath}" +
+            $"Snapshot '{name}' does not match: {summary} Received: {receivedPath}" +
             (reportPath is null ? string.Empty : $" Report: {reportPath}"),
             name,
             result,
